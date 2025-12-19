@@ -1,0 +1,10 @@
+.pio/
+.vscode/
+
+# Build artifacts
+*.bin
+*.elf
+
+# OS files
+Thumbs.db
+.DS_Store
