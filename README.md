@@ -1,71 +1,81 @@
-# ESP32 + PZEM-017 (RS485) – Leituras, Calibração e Fiação
+# Sistema de Monitoramento com LoRa: Anemômetro, Biruta e PZEM-017
 
-Este projeto lê tensão, corrente, potência e energia do PZEM-017 via RS485 usando um ESP32 e a biblioteca ModbusMaster. Inclui:
-- Leitura compatível com layouts de 10 e 6 registradores do PZEM-017
-- UART em 9600 8N1 e controle DE/RE com tempos de virada para MAX485
-- Calibração interativa persistente em NVS (`show`, `cal v`, `cal i`, `calv`, `cali`, `save`, `reset`)
+Este projeto implementa um sistema de monitoramento sem fio utilizando LoRa, composto por duas placas ESP32 (Heltec WiFi LoRa 32).
 
-## Como compilar e enviar
+1.  **Placa Emissora (ESP1):** Lê os dados de um anemômetro e uma biruta via Modbus (RS485) e os transmite via LoRa a cada 5 segundos.
+2.  **Placa Receptora (ESP2):** Recebe os dados do vento via LoRa, lê localmente os dados de um medidor de energia PZEM-017, e salva o conjunto de informações em um cartão SD, além de exibir os dados em um display OLED.
 
-```powershell
-C:\Users\victo\.platformio\penv\Scripts\platformio.exe run
-C:\Users\victo\.platformio\penv\Scripts\platformio.exe run --target upload
-C:\Users\victo\.platformio\penv\Scripts\platformio.exe device monitor
-```
+---
 
-## Comandos de calibração (Serial 115200)
-- `show`: mostra escalas atuais e valores brutos (sem escala)
-- `cal v <escala>`: define `VOLTAGE_SCALE`
-- `cal i <escala>`: define `CURRENT_SCALE`
-- `calv <Vreal>`: usa o último valor bruto de tensão para calcular `VOLTAGE_SCALE`
-- `cali <Ireal>`: usa o último valor bruto de corrente para calcular `CURRENT_SCALE`
-- `save`: salva escalas em NVS
-- `reset`: volta escalas para 1.0 e salva
+## Estrutura do Projeto
 
-Exemplo: se o multímetro mede 9.30 V e o bruto mostra 6.50 V, rode `calv 9.30`.
+-   `/`: Diretório principal do projeto PlatformIO.
+-   `leitura_anem_biruta/`: Contém todo o código-fonte para as placas.
+    -   `src/main_emissor.cpp`: Código da placa que lê os sensores de vento e transmite.
+    -   `src/main_receptor.cpp`: Código da placa que recebe dados, lê o PZEM e salva no SD.
+    -   `platformio.ini`: Arquivo de configuração com os dois ambientes (`emissor` e `receptor`).
+-   `docs/`: Contém a documentação e esquemáticos.
+    -   `schematic_receptor.md`: Guia completo de design e montagem da placa receptora.
 
-## Shunt PZEM-017 (opcional)
-- Registrador `0x0003` define o shunt: `0=100A`, `1=50A`, `2=200A`, `3=300A`.
-- No código existe `setShunt()`. Descomente a chamada no `setup()` apenas para configurar uma vez; depois comente novamente e regrave.
+---
 
-## Ligação de hardware (MAX485)
-- Baud: 9600 8N1
-- Endereço Modbus padrão: 0x01
-- Terminação: 120 Ω entre A e B no fim do barramento
-- Bias (se necessário): pull-up em A e pull-down em B para manter nível em repouso
-- Cabos A/B torcidos, GND comum entre ESP32, MAX485 e PZEM
+## Como Compilar e Enviar o Código
 
-### Alimentação do transceptor
-- Módulos baseados em MAX485 normalmente exigem 5V para operação estável.
-- ATENÇÃO: `RO` (saída do MAX485) em 5V NÃO é tolerado pelo RX do ESP32. Use um divisor:
-  - RO → 10k → RX(ESP32)
-  - RX(ESP32) → 20k → GND
-  - DI (TX do ESP32 → MAX485) em 3V3 funciona normalmente.
+Este projeto usa dois "ambientes" do PlatformIO. Você precisa especificar qual placa você quer programar.
 
-### Mapeamento de pinos (ESP32 ↔ MAX485)
-- `GPIO17 (TX2)` → DI (laranja)
-- `GPIO16 (RX2)` ← RO (roxo) [via divisor 10k/20k se MAX485=5V]
-- `GPIO4` → DE e RE (jumper azul interligando DE↔RE no módulo; fio branco até o GPIO4)
-- `5V` → Vcc do MAX485
-- `GND` ↔ GND do MAX485 e do PZEM-017
+Abra um terminal na raiz deste projeto (`leitura_pzem_017_19-12-25`).
 
-### Barramento RS485 (MAX485 ↔ PZEM-017)
-- A (amarelo) ↔ A do PZEM-017
-- B (azul) ↔ B do PZEM-017
+### Para a Placa Receptora (ESP2)
 
-### Resumo das cores (conforme montagem do usuário)
-- DE↔RE: jumper azul no módulo
-- Controle DE/RE ao ESP32 GPIO4: fio branco
-- RX (ESP32 RX2=GPIO16) vindo do RO: fio roxo
-- TX (ESP32 TX2=GPIO17) indo ao DI: fio laranja
-- RS485 A: amarelo
-- RS485 B: azul
+-   **Compilar e Enviar:**
+    ```powershell
+    platformio run -d leitura_anem_biruta/ -e receptor --target upload
+    ```
+-   **Monitorar a Saída Serial:**
+    ```powershell
+    platformio device monitor -d leitura_anem_biruta/ -e receptor
+    ```
 
-## Arquivos relevantes
-- Código principal: `src/main.cpp`
-- Configuração do PlatformIO: `platformio.ini`
-- Fiação detalhada: `docs/wiring.md`
+### Para a Placa Emissora (ESP1)
 
-## Créditos
-- Biblioteca: 4-20ma/ModbusMaster @ ^2.0.1
-- Plataforma: Espressif32 (Arduino)
+-   **Compilar e Enviar:**
+    ```powershell
+    platformio run -d leitura_anem_biruta/ -e emissor --target upload
+    ```
+-   **Monitorar a Saída Serial:**
+    ```powershell
+    platformio device monitor -d leitura_anem_biruta/ -e emissor
+    ```
+
+---
+
+## Hardware e Conexões
+
+### Placa Receptora
+A montagem completa, lista de materiais e diagrama em blocos estão detalhados no guia de design:
+-   **[Guia de Design da Placa Receptora](./docs/schematic_receptor.md)**
+
+### Placa Emissora
+A placa emissora é mais simples e consiste em:
+-   1x Placa Heltec WiFi LoRa 32 (V2)
+-   1x Módulo MAX485 para conectar aos sensores de vento.
+-   **Conexões:**
+    -   `ESP32 GPIO 33 (TX2)` → `DI` do MAX485
+    -   `ESP32 GPIO 32 (RX2)` → `RO` do MAX485
+    -   `ESP32 GPIO 23` → Pinos `DE` e `RE` do MAX485
+    -   `MAX485 A/B` → Barramento com os sensores anemômetro (ID 1) e biruta (ID 2).
+
+---
+
+## Comandos de Calibração (via Serial do Receptor)
+
+Conecte a placa **Receptora** ao computador e use o monitor serial (baud rate 9600) para calibrar as leituras do PZEM-017.
+
+-   `show`: Mostra as escalas de calibração atuais e os valores brutos lidos.
+-   `cal v <escala>`: Define um fator de multiplicação manual para a tensão.
+-   `cal i <escala>`: Define um fator de multiplicação manual para a corrente.
+-   `calv <Vreal>`: Calcula o fator de escala da tensão com base em uma medida real (ex: de um multímetro).
+-   `cali <Ireal>`: Calcula o fator de escala da corrente com base em uma medida real.
+-   `save`: Salva as escalas na memória não volátil do ESP32.
+-   `reset`: Reseta as escalas para `1.0`.
+-   `pause` / `resume`: Pausa ou retoma a impressão das leituras do PZEM no monitor serial.
